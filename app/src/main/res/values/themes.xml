@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+
+    <style name="Theme.GlyphZen" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Status bar color is now managed by enableEdgeToEdge() -->
+    </style>
+
+    <!-- Transparent theme for MainActivity - simplified -->
+    <style name="Theme.GlyphZen.Transparent" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+</resources>
