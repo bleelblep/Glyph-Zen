@@ -69,8 +69,8 @@ GlyphZen works on the following Nothing Phone models:
 
 * ✅ **Phone (1)**
 * ✅ **Phone (2)**
-* ✅ **Phone (2a / 2a+)**
-* ✅ **Phone (3a / 3a Pro)**
+* ❌ **Phone (2a / 2a+)**
+* ❌ **Phone (3a / 3a Pro)**
 * ❌ **Phone (3)** – *Not supported*
 
 ---
