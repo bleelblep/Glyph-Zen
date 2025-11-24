@@ -2130,6 +2130,14 @@ class GlyphAnimationManager @Inject constructor(
                         android.util.Log.i("SEQUENTIAL_TIMING", "📱 Running NP2 sequential breathing")
                         runPhone2C1SequentialWithBreathingTiming(is478Pattern, cycleStartTime, isLastCycle)
                     }
+                    Common.is23111() || Common.is23113() -> {
+                        android.util.Log.i("SEQUENTIAL_TIMING", "📱 Running NP2a/2a+ sequential breathing")
+                        runPhone2aSequentialWithBreathingTiming(is478Pattern, cycleStartTime, isLastCycle)
+                    }
+                    Common.is24111() -> {
+                        android.util.Log.i("SEQUENTIAL_TIMING", "📱 Running NP3a/3a Pro sequential breathing")
+                        runPhone3aSequentialWithBreathingTiming(is478Pattern, cycleStartTime, isLastCycle)
+                    }
                     else -> {
                         android.util.Log.w("SEQUENTIAL_TIMING", "❌ Sequential breathing not supported on this device")
                         Log.d(TAG, "C1 sequential with breathing timing not supported on this device model")
@@ -2358,6 +2366,205 @@ class GlyphAnimationManager @Inject constructor(
             val secondHoldEndTime = System.currentTimeMillis()
             val actualSecondHoldDuration = secondHoldEndTime - secondHoldStartTime
             android.util.Log.i("SEQUENTIAL_TIMING", "🟣 NP2 SECOND HOLD END - Expected: 4000ms | Actual: ${actualSecondHoldDuration}ms | Drift: ${actualSecondHoldDuration - 4000L}ms")
+        }
+
+        glyphManager.turnOffAll()
+    }
+
+    private suspend fun runPhone2aSequentialWithBreathingTiming(is478Pattern: Boolean, cycleStartTime: Long, isLastCycle: Boolean) {
+        // Phone 2a has 24 C segments (0-23), plus B (24) and A (25)
+        val phone2aCSegments = (0..23).toList()
+        val phone2aBSegment = 24
+        val phone2aASegment = 25
+        val stepDuration = 167L // ~4 seconds total for 24 segments (4000ms / 24 = 167ms)
+
+        val patternName = if (is478Pattern) "4-7-8" else "Box"
+        android.util.Log.i("SEQUENTIAL_TIMING", "🔵 NP2a INHALE START - Pattern: $patternName | Steps: ${phone2aCSegments.size} | Step duration: ${stepDuration}ms")
+
+        // Inhale phase - progressive C segment activation
+        val inhaleStartTime = System.currentTimeMillis()
+        for (i in phone2aCSegments.indices) {
+            if (!isAnimationRunning) break
+
+            val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
+
+            // Light up C segments progressively
+            for (j in 0..i) {
+                builder.buildChannel(phone2aCSegments[j], maxBrightness)
+            }
+
+            // Fade in A and B segments proportionally
+            val brightness = (maxBrightness * ((i + 1) / phone2aCSegments.size.toFloat())).toInt()
+            builder.buildChannel(phone2aBSegment, brightness)
+            builder.buildChannel(phone2aASegment, brightness)
+
+            glyphManager.mGM?.toggle(builder.build())
+            delay(stepDuration)
+        }
+
+        val inhaleEndTime = System.currentTimeMillis()
+        val actualInhaleDuration = inhaleEndTime - inhaleStartTime
+        val expectedInhaleDuration = stepDuration * phone2aCSegments.size
+        android.util.Log.i("SEQUENTIAL_TIMING", "🔵 NP2a INHALE END - Expected: ${expectedInhaleDuration}ms | Actual: ${actualInhaleDuration}ms | Drift: ${actualInhaleDuration - expectedInhaleDuration}ms")
+
+        // Hold phase
+        val holdDuration = if (is478Pattern) 7000L else 4000L
+        val holdStartTime = System.currentTimeMillis()
+        android.util.Log.i("SEQUENTIAL_TIMING", "🟡 NP2a HOLD START - Duration: ${holdDuration}ms")
+        delay(holdDuration)
+
+        val holdEndTime = System.currentTimeMillis()
+        val actualHoldDuration = holdEndTime - holdStartTime
+        android.util.Log.i("SEQUENTIAL_TIMING", "🟡 NP2a HOLD END - Expected: ${holdDuration}ms | Actual: ${actualHoldDuration}ms | Drift: ${actualHoldDuration - holdDuration}ms")
+
+        // Exhale phase
+        val exhaleDuration = if (is478Pattern) 8000L else 4000L
+        val exhaleStepDuration = exhaleDuration / phone2aCSegments.size
+        val exhaleStartTime = System.currentTimeMillis()
+        android.util.Log.i("SEQUENTIAL_TIMING", "🔴 NP2a EXHALE START - Total: ${exhaleDuration}ms | Steps: ${phone2aCSegments.size} | Step duration: ${exhaleStepDuration}ms")
+
+        if (isLastCycle) {
+            val fadeOutStartStep = phone2aCSegments.size / 2
+            Log.d(TAG, "Last cycle detected - will start fade-out at step $fadeOutStartStep")
+        }
+
+        for (i in phone2aCSegments.indices.reversed()) {
+            if (!isAnimationRunning) break
+
+            if (isLastCycle && i == phone2aCSegments.size / 2) {
+                Log.d(TAG, "Starting early fade-out during last exhale phase")
+                startEarlyFadeOut()
+            }
+
+            val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
+
+            // Light up C segments progressively (from start to current)
+            for (j in 0..i) {
+                builder.buildChannel(phone2aCSegments[j], maxBrightness)
+            }
+
+            // Fade out A and B segments proportionally
+            val brightness = (maxBrightness * ((i + 1) / phone2aCSegments.size.toFloat())).toInt()
+            builder.buildChannel(phone2aBSegment, brightness)
+            builder.buildChannel(phone2aASegment, brightness)
+
+            glyphManager.mGM?.toggle(builder.build())
+            delay(exhaleStepDuration)
+        }
+
+        val exhaleEndTime = System.currentTimeMillis()
+        val actualExhaleDuration = exhaleEndTime - exhaleStartTime
+        android.util.Log.i("SEQUENTIAL_TIMING", "🔴 NP2a EXHALE END - Expected: ${exhaleDuration}ms | Actual: ${actualExhaleDuration}ms | Drift: ${actualExhaleDuration - exhaleDuration}ms")
+
+        // Second hold for box breathing
+        if (!is478Pattern) {
+            val secondHoldStartTime = System.currentTimeMillis()
+            android.util.Log.i("SEQUENTIAL_TIMING", "🟣 NP2a SECOND HOLD START - Duration: 4000ms")
+            delay(4000L)
+
+            val secondHoldEndTime = System.currentTimeMillis()
+            val actualSecondHoldDuration = secondHoldEndTime - secondHoldStartTime
+            android.util.Log.i("SEQUENTIAL_TIMING", "🟣 NP2a SECOND HOLD END - Expected: 4000ms | Actual: ${actualSecondHoldDuration}ms | Drift: ${actualSecondHoldDuration - 4000L}ms")
+        }
+
+        glyphManager.turnOffAll()
+    }
+
+    private suspend fun runPhone3aSequentialWithBreathingTiming(is478Pattern: Boolean, cycleStartTime: Long, isLastCycle: Boolean) {
+        // Phone 3a has B segments (0-4) and A segments (20-30)
+        val phone3aASegments = (20..30).toList() // 11 A segments - use these for sequential
+        val phone3aBSegments = (0..4).toList() // 5 B segments - use these as supporting
+        val stepDuration = 364L // ~4 seconds total for 11 segments (4000ms / 11 = 364ms)
+
+        val patternName = if (is478Pattern) "4-7-8" else "Box"
+        android.util.Log.i("SEQUENTIAL_TIMING", "🔵 NP3a INHALE START - Pattern: $patternName | Steps: ${phone3aASegments.size} | Step duration: ${stepDuration}ms")
+
+        // Inhale phase - progressive A segment activation
+        val inhaleStartTime = System.currentTimeMillis()
+        for (i in phone3aASegments.indices) {
+            if (!isAnimationRunning) break
+
+            val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
+
+            // Light up A segments progressively
+            for (j in 0..i) {
+                builder.buildChannel(phone3aASegments[j], maxBrightness)
+            }
+
+            // Fade in B segments proportionally
+            val brightness = (maxBrightness * ((i + 1) / phone3aASegments.size.toFloat())).toInt()
+            for (segment in phone3aBSegments) {
+                builder.buildChannel(segment, brightness)
+            }
+
+            glyphManager.mGM?.toggle(builder.build())
+            delay(stepDuration)
+        }
+
+        val inhaleEndTime = System.currentTimeMillis()
+        val actualInhaleDuration = inhaleEndTime - inhaleStartTime
+        val expectedInhaleDuration = stepDuration * phone3aASegments.size
+        android.util.Log.i("SEQUENTIAL_TIMING", "🔵 NP3a INHALE END - Expected: ${expectedInhaleDuration}ms | Actual: ${actualInhaleDuration}ms | Drift: ${actualInhaleDuration - expectedInhaleDuration}ms")
+
+        // Hold phase
+        val holdDuration = if (is478Pattern) 7000L else 4000L
+        val holdStartTime = System.currentTimeMillis()
+        android.util.Log.i("SEQUENTIAL_TIMING", "🟡 NP3a HOLD START - Duration: ${holdDuration}ms")
+        delay(holdDuration)
+
+        val holdEndTime = System.currentTimeMillis()
+        val actualHoldDuration = holdEndTime - holdStartTime
+        android.util.Log.i("SEQUENTIAL_TIMING", "🟡 NP3a HOLD END - Expected: ${holdDuration}ms | Actual: ${actualHoldDuration}ms | Drift: ${actualHoldDuration - holdDuration}ms")
+
+        // Exhale phase
+        val exhaleDuration = if (is478Pattern) 8000L else 4000L
+        val exhaleStepDuration = exhaleDuration / phone3aASegments.size
+        val exhaleStartTime = System.currentTimeMillis()
+        android.util.Log.i("SEQUENTIAL_TIMING", "🔴 NP3a EXHALE START - Total: ${exhaleDuration}ms | Steps: ${phone3aASegments.size} | Step duration: ${exhaleStepDuration}ms")
+
+        if (isLastCycle) {
+            val fadeOutStartStep = phone3aASegments.size / 2
+            Log.d(TAG, "Last cycle detected - will start fade-out at step $fadeOutStartStep")
+        }
+
+        for (i in phone3aASegments.indices.reversed()) {
+            if (!isAnimationRunning) break
+
+            if (isLastCycle && i == phone3aASegments.size / 2) {
+                Log.d(TAG, "Starting early fade-out during last exhale phase")
+                startEarlyFadeOut()
+            }
+
+            val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
+
+            // Light up A segments progressively (from start to current)
+            for (j in 0..i) {
+                builder.buildChannel(phone3aASegments[j], maxBrightness)
+            }
+
+            // Fade out B segments proportionally
+            val brightness = (maxBrightness * ((i + 1) / phone3aASegments.size.toFloat())).toInt()
+            for (segment in phone3aBSegments) {
+                builder.buildChannel(segment, brightness)
+            }
+
+            glyphManager.mGM?.toggle(builder.build())
+            delay(exhaleStepDuration)
+        }
+
+        val exhaleEndTime = System.currentTimeMillis()
+        val actualExhaleDuration = exhaleEndTime - exhaleStartTime
+        android.util.Log.i("SEQUENTIAL_TIMING", "🔴 NP3a EXHALE END - Expected: ${exhaleDuration}ms | Actual: ${actualExhaleDuration}ms | Drift: ${actualExhaleDuration - exhaleDuration}ms")
+
+        // Second hold for box breathing
+        if (!is478Pattern) {
+            val secondHoldStartTime = System.currentTimeMillis()
+            android.util.Log.i("SEQUENTIAL_TIMING", "🟣 NP3a SECOND HOLD START - Duration: 4000ms")
+            delay(4000L)
+
+            val secondHoldEndTime = System.currentTimeMillis()
+            val actualSecondHoldDuration = secondHoldEndTime - secondHoldStartTime
+            android.util.Log.i("SEQUENTIAL_TIMING", "🟣 NP3a SECOND HOLD END - Expected: 4000ms | Actual: ${actualSecondHoldDuration}ms | Drift: ${actualSecondHoldDuration - 4000L}ms")
         }
 
         glyphManager.turnOffAll()
@@ -2787,7 +2994,12 @@ class GlyphAnimationManager @Inject constructor(
      */
     private suspend fun runPhone2aBreathingAnimation(is478Pattern: Boolean, cycles: Int) {
         Log.d(TAG, "Running Phone 2a/2a+ breathing animation using optimized toggle() method")
-        
+
+        // Phone 2a/2a+ segment mappings - C1-C24 (0-23), B (24), A (25)
+        val phone2aCSegments = (0..23).toList() // C1-C24 segments
+        val phone2aBSegment = 24 // B segment
+        val phone2aASegment = 25 // A segment
+
         // Breathing timing configuration
         val inhaleDuration = 4000L // 4 seconds inhale
         val holdDuration = if (is478Pattern) 7000L else 4000L // 7 seconds for 4-7-8, 4 seconds for box
@@ -2797,7 +3009,7 @@ class GlyphAnimationManager @Inject constructor(
         try {
             // Define minimum breathing brightness once for consistency
             val minBreathingBrightness = (maxBrightness * 0.15f).toInt() // 15% minimum brightness - never go completely dark
-            
+
             for (cycle in 0 until cycles) {
                 if (!isAnimationRunning) break
 
@@ -2813,7 +3025,7 @@ class GlyphAnimationManager @Inject constructor(
 
                     val progress = step.toFloat() / inhaleSteps
                     val easedProgress = easeInOutQuad(progress)
-                    
+
                     // For subsequent cycles, start from minimum brightness to avoid blink
                     val brightness = if (cycle == 0) {
                         // First cycle: start from 0 as normal
@@ -2828,14 +3040,12 @@ class GlyphAnimationManager @Inject constructor(
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
 
                         // All segments breathe together with smooth progression
-                        for (segment in aSegments) {
+                        // Phone 2a has: C segments (0-23), B segment (24), A segment (25)
+                        for (segment in phone2aCSegments) {
                             builder.buildChannel(segment, brightness)
                         }
-                        for (segment in bSegments) builder.buildChannel(segment, brightness)
-                        for (segment in c1Segments) builder.buildChannel(segment, brightness)
-                        for (segment in cOtherSegments) builder.buildChannel(segment, brightness)
-                        for (segment in dSegments) builder.buildChannel(segment, brightness)
-                        for (segment in eSegments) builder.buildChannel(segment, brightness)
+                        builder.buildChannel(phone2aBSegment, brightness)
+                        builder.buildChannel(phone2aASegment, brightness)
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
@@ -2858,14 +3068,11 @@ class GlyphAnimationManager @Inject constructor(
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
 
                         // Maintain all segments at full brightness
-                        for (segment in aSegments) {
+                        for (segment in phone2aCSegments) {
                             builder.buildChannel(segment, maxBrightness)
                         }
-                        for (segment in bSegments) builder.buildChannel(segment, maxBrightness)
-                        for (segment in c1Segments) builder.buildChannel(segment, maxBrightness)
-                        for (segment in cOtherSegments) builder.buildChannel(segment, maxBrightness)
-                        for (segment in dSegments) builder.buildChannel(segment, maxBrightness)
-                        for (segment in eSegments) builder.buildChannel(segment, maxBrightness)
+                        builder.buildChannel(phone2aBSegment, maxBrightness)
+                        builder.buildChannel(phone2aASegment, maxBrightness)
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
@@ -2905,14 +3112,11 @@ class GlyphAnimationManager @Inject constructor(
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
 
                         // All segments fade out together but maintain minimum brightness
-                        for (segment in aSegments) {
+                        for (segment in phone2aCSegments) {
                             builder.buildChannel(segment, brightness)
                         }
-                        for (segment in bSegments) builder.buildChannel(segment, brightness)
-                        for (segment in c1Segments) builder.buildChannel(segment, brightness)
-                        for (segment in cOtherSegments) builder.buildChannel(segment, brightness)
-                        for (segment in dSegments) builder.buildChannel(segment, brightness)
-                        for (segment in eSegments) builder.buildChannel(segment, brightness)
+                        builder.buildChannel(phone2aBSegment, brightness)
+                        builder.buildChannel(phone2aASegment, brightness)
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
@@ -2926,25 +3130,22 @@ class GlyphAnimationManager @Inject constructor(
                 // PHASE 4: SECOND HOLD (Box breathing only)
                 if (!is478Pattern && secondHoldDuration > 0) {
                     Log.d(TAG, "2a/2a+ breathing: second hold phase (Box breathing)")
-                    
+
                     val secondHoldSteps = (secondHoldDuration / frameRate).toInt() // Exact steps for precise timing
                     val secondHoldStepDelay = frameRate // Fixed 50ms delay
-                    
+
                     repeat(secondHoldSteps) {
                         if (!isAnimationRunning) return@repeat
-                        
+
                         try {
                             // Maintain steady minimum breathing brightness during second hold
                             val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
-                            
-                            for (segment in aSegments) {
+
+                            for (segment in phone2aCSegments) {
                                 builder.buildChannel(segment, minBreathingBrightness)
                             }
-                            for (segment in bSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in c1Segments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in cOtherSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in dSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in eSegments) builder.buildChannel(segment, minBreathingBrightness)
+                            builder.buildChannel(phone2aBSegment, minBreathingBrightness)
+                            builder.buildChannel(phone2aASegment, minBreathingBrightness)
                             
                             val frame = builder.build()
                             glyphManager.mGM?.toggle(frame)
@@ -2962,19 +3163,16 @@ class GlyphAnimationManager @Inject constructor(
                     // Brief smooth transition maintaining minimum brightness instead of complete pause
                     repeat(10) { // Very short transition
                         if (!isAnimationRunning) return@repeat
-                        
+
                         try {
                             val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
-                            
-                            for (segment in aSegments) {
+
+                            for (segment in phone2aCSegments) {
                                 builder.buildChannel(segment, minBreathingBrightness)
                             }
-                            for (segment in bSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in c1Segments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in cOtherSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in dSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in eSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            
+                            builder.buildChannel(phone2aBSegment, minBreathingBrightness)
+                            builder.buildChannel(phone2aASegment, minBreathingBrightness)
+
                             val frame = builder.build()
                             glyphManager.mGM?.toggle(frame)
                             delay(100) // 1 second total (10 * 100ms) but maintaining glow
@@ -3003,7 +3201,11 @@ class GlyphAnimationManager @Inject constructor(
      */
     private suspend fun runPhone3aBreathingAnimation(is478Pattern: Boolean, cycles: Int) {
         Log.d(TAG, "Running Phone 3a/3a Pro breathing animation using optimized toggle() method")
-        
+
+        // Phone 3a/3a Pro segment mappings - B1-B5 (0-4), A1-A11 (20-30)
+        val phone3aBSegments = (0..4).toList() // B1-B5 segments
+        val phone3aASegments = (20..30).toList() // A1-A11 segments
+
         // Breathing timing configuration
         val inhaleDuration = 4000L // 4 seconds inhale
         val holdDuration = if (is478Pattern) 7000L else 4000L // 7 seconds for 4-7-8, 4 seconds for box
@@ -3013,7 +3215,7 @@ class GlyphAnimationManager @Inject constructor(
         try {
             // Define minimum breathing brightness once for consistency
             val minBreathingBrightness = (maxBrightness * 0.15f).toInt() // 15% minimum brightness - never go completely dark
-            
+
             for (cycle in 0 until cycles) {
                 if (!isAnimationRunning) break
 
@@ -3029,7 +3231,7 @@ class GlyphAnimationManager @Inject constructor(
 
                     val progress = step.toFloat() / inhaleSteps
                     val easedProgress = easeInOutQuad(progress)
-                    
+
                     // For subsequent cycles, start from minimum brightness to avoid blink
                     val brightness = if (cycle == 0) {
                         // First cycle: start from 0 as normal
@@ -3044,14 +3246,13 @@ class GlyphAnimationManager @Inject constructor(
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
 
                         // All segments breathe together with smooth progression
-                        for (segment in aSegments) {
+                        // Phone 3a has: B segments (0-4), A segments (20-30)
+                        for (segment in phone3aBSegments) {
                             builder.buildChannel(segment, brightness)
                         }
-                        for (segment in bSegments) builder.buildChannel(segment, brightness)
-                        for (segment in c1Segments) builder.buildChannel(segment, brightness)
-                        for (segment in cOtherSegments) builder.buildChannel(segment, brightness)
-                        for (segment in dSegments) builder.buildChannel(segment, brightness)
-                        for (segment in eSegments) builder.buildChannel(segment, brightness)
+                        for (segment in phone3aASegments) {
+                            builder.buildChannel(segment, brightness)
+                        }
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
@@ -3074,14 +3275,12 @@ class GlyphAnimationManager @Inject constructor(
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
 
                         // Maintain all segments at full brightness
-                        for (segment in aSegments) {
+                        for (segment in phone3aBSegments) {
                             builder.buildChannel(segment, maxBrightness)
                         }
-                        for (segment in bSegments) builder.buildChannel(segment, maxBrightness)
-                        for (segment in c1Segments) builder.buildChannel(segment, maxBrightness)
-                        for (segment in cOtherSegments) builder.buildChannel(segment, maxBrightness)
-                        for (segment in dSegments) builder.buildChannel(segment, maxBrightness)
-                        for (segment in eSegments) builder.buildChannel(segment, maxBrightness)
+                        for (segment in phone3aASegments) {
+                            builder.buildChannel(segment, maxBrightness)
+                        }
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
@@ -3121,14 +3320,12 @@ class GlyphAnimationManager @Inject constructor(
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
 
                         // All segments fade out together but maintain minimum brightness
-                        for (segment in aSegments) {
+                        for (segment in phone3aBSegments) {
                             builder.buildChannel(segment, brightness)
                         }
-                        for (segment in bSegments) builder.buildChannel(segment, brightness)
-                        for (segment in c1Segments) builder.buildChannel(segment, brightness)
-                        for (segment in cOtherSegments) builder.buildChannel(segment, brightness)
-                        for (segment in dSegments) builder.buildChannel(segment, brightness)
-                        for (segment in eSegments) builder.buildChannel(segment, brightness)
+                        for (segment in phone3aASegments) {
+                            builder.buildChannel(segment, brightness)
+                        }
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
@@ -3142,25 +3339,23 @@ class GlyphAnimationManager @Inject constructor(
                 // PHASE 4: SECOND HOLD (Box breathing only)
                 if (!is478Pattern && secondHoldDuration > 0) {
                     Log.d(TAG, "3a/3a Pro breathing: second hold phase (Box breathing)")
-                    
+
                     val secondHoldSteps = (secondHoldDuration / frameRate).toInt() // Exact steps for precise timing
                     val secondHoldStepDelay = frameRate // Fixed 50ms delay
-                    
+
                     repeat(secondHoldSteps) {
                         if (!isAnimationRunning) return@repeat
-                        
+
                         try {
                             // Maintain steady minimum breathing brightness during second hold
                             val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
-                            
-                            for (segment in aSegments) {
+
+                            for (segment in phone3aBSegments) {
                                 builder.buildChannel(segment, minBreathingBrightness)
                             }
-                            for (segment in bSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in c1Segments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in cOtherSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in dSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in eSegments) builder.buildChannel(segment, minBreathingBrightness)
+                            for (segment in phone3aASegments) {
+                                builder.buildChannel(segment, minBreathingBrightness)
+                            }
                             
                             val frame = builder.build()
                             glyphManager.mGM?.toggle(frame)
@@ -3178,19 +3373,17 @@ class GlyphAnimationManager @Inject constructor(
                     // Brief smooth transition maintaining minimum brightness instead of complete pause
                     repeat(10) { // Very short transition
                         if (!isAnimationRunning) return@repeat
-                        
+
                         try {
                             val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
-                            
-                            for (segment in aSegments) {
+
+                            for (segment in phone3aBSegments) {
                                 builder.buildChannel(segment, minBreathingBrightness)
                             }
-                            for (segment in bSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in c1Segments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in cOtherSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in dSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            for (segment in eSegments) builder.buildChannel(segment, minBreathingBrightness)
-                            
+                            for (segment in phone3aASegments) {
+                                builder.buildChannel(segment, minBreathingBrightness)
+                            }
+
                             val frame = builder.build()
                             glyphManager.mGM?.toggle(frame)
                             delay(100) // 1 second total (10 * 100ms) but maintaining glow
