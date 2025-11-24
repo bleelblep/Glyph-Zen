@@ -840,11 +840,10 @@ class GlyphAnimationManager @Inject constructor(
      * @param cycles number of breathing cycles to run
      */
     private suspend fun runPhone1D1BreathingAnimation(is478Pattern: Boolean, cycles: Int) {
-        Log.d(TAG, "Running Phone 1 D1 breathing animation using optimized toggle() method")
-        
-        // D1 segments for Phone 1 (channels 7-14)
-        val d1Segments = listOf(7, 8, 9, 10, 11, 12, 13, 14) // D1_1 to D1_8
-        val supportingSegments = listOf(0, 1, 2, 3, 4, 5, 6) // A, B, C1-C4, E
+        Log.d(TAG, "Running Phone 1 breathing animation using optimized toggle() method")
+
+        // Phone 1 segments - All glyphs: A (0), B (1), C1-C4 (2-5), E (6), D1_1-D1_8 (7-14)
+        val phone1AllSegments = (0..14).toList()
 
         // Breathing timing configuration
         val inhaleDuration = 4000L // 4 seconds inhale
@@ -852,52 +851,26 @@ class GlyphAnimationManager @Inject constructor(
         val exhaleDuration = if (is478Pattern) 8000L else 4000L // 8 seconds for 4-7-8, 4 seconds for box
         val secondHoldDuration = if (is478Pattern) 0L else 4000L // 0 for 4-7-8, 4 seconds for box
 
-        // Timing diagnostics setup
-        val patternName = if (is478Pattern) "4-7-8" else "Box"
-        val totalCycleDuration = inhaleDuration + holdDuration + exhaleDuration + secondHoldDuration
-        val transitionDuration = 1000L // 1 second between cycles
-        val totalTransitions = maxOf(0, cycles - 1) // No transition after last cycle
-        val totalAnimationDuration = (totalCycleDuration * cycles) + (totalTransitions * transitionDuration)
-        val animationStartTime = System.currentTimeMillis()
-        
-        Log.i(TAG, "🫁 NP1 TIMING DIAGNOSTICS - Pattern: $patternName")
-        Log.i(TAG, "📊 Inhale: ${inhaleDuration}ms | Hold: ${holdDuration}ms | Exhale: ${exhaleDuration}ms | 2nd Hold: ${secondHoldDuration}ms")
-        Log.i(TAG, "⏱️ Total cycle duration: ${totalCycleDuration}ms (${totalCycleDuration/1000f}s)")
-        Log.i(TAG, "🔄 Cycles: $cycles | Transitions: $totalTransitions × ${transitionDuration}ms")
-        Log.i(TAG, "🔄 Total animation duration: ${totalAnimationDuration}ms (${totalAnimationDuration/1000f}s)")
-        Log.i(TAG, "🎯 Frame rate: 50ms (20fps) with DRIFT COMPENSATION | Animation started at: ${animationStartTime}")
-        Log.i(TAG, "⚡ DRIFT COMPENSATION ACTIVE - Timing should be much more accurate!")
-        
-        // Test logcat visibility
-        Log.e(TAG, "❌ ERROR TEST - If you see this, logcat is working!")
-        Log.w(TAG, "⚠️ WARNING TEST - Check your log level filter!")
-        Log.i(TAG, "ℹ️ INFO TEST - This is the level used for timing!")
-        Log.d(TAG, "🐛 DEBUG TEST - Lower priority than timing logs")
-
         try {
             // Define minimum breathing brightness once for consistency
             val minBreathingBrightness = (maxBrightness * 0.15f).toInt() // 15% minimum brightness - never go completely dark
 
-        for (cycle in 0 until cycles) {
-            if (!isAnimationRunning) break
+            for (cycle in 0 until cycles) {
+                if (!isAnimationRunning) break
 
-                val cycleStartTime = System.currentTimeMillis()
-                val elapsedSinceStart = cycleStartTime - animationStartTime
-                Log.i(TAG, "🔄 D1 Cycle ${cycle + 1}/$cycles - Pattern: $patternName | Elapsed: ${elapsedSinceStart}ms")
+                Log.d(TAG, "Phone 1 breathing cycle ${cycle + 1}/$cycles - Pattern: ${if (is478Pattern) "4-7-8" else "Box"}")
 
-                // PHASE 1: INHALE - Precise 4-second timing with drift compensation
+                // PHASE 1: INHALE - Precise 4-second timing
                 val frameRate = 50L // 50ms per frame = 20fps for smooth animation
                 val inhaleSteps = (inhaleDuration / frameRate).toInt() // Exact steps for precise timing
-                
-                val inhaleStartTime = System.currentTimeMillis()
-                Log.i(TAG, "🔵 INHALE START - Steps: $inhaleSteps | Expected duration: ${inhaleDuration}ms | Step delay: ${frameRate}ms")
+                val inhaleStepDelay = frameRate // Fixed 50ms delay
 
-                                for (step in 0..inhaleSteps) {
+                for (step in 0..inhaleSteps) {
                     if (!isAnimationRunning) break
 
                     val progress = step.toFloat() / inhaleSteps
                     val easedProgress = easeInOutQuad(progress)
-                    
+
                     // For subsequent cycles, start from minimum brightness to avoid blink
                     val brightness = if (cycle == 0) {
                         // First cycle: start from 0 as normal
@@ -912,91 +885,56 @@ class GlyphAnimationManager @Inject constructor(
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
 
                         // All segments breathe together with smooth progression
-                        d1Segments.forEach { segment ->
-                            builder.buildChannel(segment, brightness)
-                        }
-                        supportingSegments.forEach { segment ->
+                        for (segment in phone1AllSegments) {
                             builder.buildChannel(segment, brightness)
                         }
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
-                        
-                        // DRIFT COMPENSATION: Calculate how long this step should take
-                        val targetTime = inhaleStartTime + (step + 1) * frameRate
-                        val currentTime = System.currentTimeMillis()
-                        val compensatedDelay = maxOf(0L, targetTime - currentTime)
-                        
-                        // Log compensation every 20 steps to monitor drift correction
-                        if (step % 20 == 0 && step > 0) {
-                            val currentDrift = currentTime - targetTime + compensatedDelay
-                            Log.d(TAG, "🔧 INHALE Step $step: Drift: ${currentDrift}ms | Compensated delay: ${compensatedDelay}ms")
-                        }
-                        
-                        delay(compensatedDelay)
+                        delay(inhaleStepDelay)
                     } catch (e: Exception) {
                         Log.e(TAG, "Error in inhale step $step: ${e.message}")
-                        delay(frameRate)
+                        delay(inhaleStepDelay)
                     }
                 }
 
-                val inhaleEndTime = System.currentTimeMillis()
-                val actualInhaleDuration = inhaleEndTime - inhaleStartTime
-                val inhaleDrift = actualInhaleDuration - inhaleDuration
-                Log.i(TAG, "🔵 INHALE END - Expected: ${inhaleDuration}ms | Actual: ${actualInhaleDuration}ms | Drift: ${inhaleDrift}ms")
-
-                                // PHASE 2: HOLD - Maintain full brightness with drift compensation
-                val holdStartTime = System.currentTimeMillis()
+                // PHASE 2: HOLD - Maintain full brightness with precise timing
+                Log.d(TAG, "Phone 1 breathing: hold phase")
                 val holdSteps = (holdDuration / frameRate).toInt() // Exact steps for precise timing
-                Log.i(TAG, "🟡 HOLD START - Steps: $holdSteps | Expected duration: ${holdDuration}ms | Step delay: ${frameRate}ms")
+                val holdStepDelay = frameRate // Fixed 50ms delay
 
-                repeat(holdSteps) { step ->
+                repeat(holdSteps) {
                     if (!isAnimationRunning) return@repeat
 
                     try {
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
 
                         // Maintain all segments at full brightness
-                        d1Segments.forEach { segment ->
-                            builder.buildChannel(segment, maxBrightness)
-                        }
-                        supportingSegments.forEach { segment ->
+                        for (segment in phone1AllSegments) {
                             builder.buildChannel(segment, maxBrightness)
                         }
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
-                        
-                        // DRIFT COMPENSATION: Calculate how long this step should take
-                        val targetTime = holdStartTime + (step + 1) * frameRate
-                        val currentTime = System.currentTimeMillis()
-                        val compensatedDelay = maxOf(0L, targetTime - currentTime)
-                        
-                        delay(compensatedDelay)
+                        delay(holdStepDelay)
                     } catch (e: Exception) {
                         Log.e(TAG, "Error in hold phase: ${e.message}")
-                        delay(frameRate)
+                        delay(holdStepDelay)
                     }
                 }
 
-                val holdEndTime = System.currentTimeMillis()
-                val actualHoldDuration = holdEndTime - holdStartTime
-                val holdDrift = actualHoldDuration - holdDuration
-                Log.i(TAG, "🟡 HOLD END - Expected: ${holdDuration}ms | Actual: ${actualHoldDuration}ms | Drift: ${holdDrift}ms")
-
-                                // PHASE 3: EXHALE - Precise timing with drift compensation
-                val exhaleStartTime = System.currentTimeMillis()
+                // PHASE 3: EXHALE - Precise timing based on pattern duration
+                Log.d(TAG, "Phone 1 breathing: exhale phase")
                 val exhaleSteps = (exhaleDuration / frameRate).toInt() // Exact steps for precise timing
-                Log.i(TAG, "🔴 EXHALE START - Steps: $exhaleSteps | Expected duration: ${exhaleDuration}ms | Step delay: ${frameRate}ms")
+                val exhaleStepDelay = frameRate // Fixed 50ms delay
 
                 // Start early fade-out during the last cycle's exhale phase
                 if (cycle == cycles - 1) {
-                    // Start fade-out halfway through the last exhale to ensure it completes
                     val fadeOutStartStep = exhaleSteps / 2
                     Log.d(TAG, "Last cycle detected - will start fade-out at step $fadeOutStartStep")
                 }
 
-                for ((index, step) in (exhaleSteps downTo 1).withIndex()) { // Stop at 1 instead of 0 to maintain minimum brightness
+                for (step in exhaleSteps downTo 1) { // Stop at 1 instead of 0 to maintain minimum brightness
                     if (!isAnimationRunning) break
 
                     // Start fade-out during the last cycle's exhale phase
@@ -1014,113 +952,67 @@ class GlyphAnimationManager @Inject constructor(
                         val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: break
 
                         // All segments fade out together but maintain minimum brightness
-                        d1Segments.forEach { segment ->
-                            builder.buildChannel(segment, brightness)
-                        }
-                        supportingSegments.forEach { segment ->
+                        for (segment in phone1AllSegments) {
                             builder.buildChannel(segment, brightness)
                         }
 
                         val frame = builder.build()
                         glyphManager.mGM?.toggle(frame)
-                        
-                        // DRIFT COMPENSATION: Calculate how long this step should take
-                        val targetTime = exhaleStartTime + (index + 1) * frameRate
-                        val currentTime = System.currentTimeMillis()
-                        val compensatedDelay = maxOf(0L, targetTime - currentTime)
-                        
-                        delay(compensatedDelay)
+                        delay(exhaleStepDelay)
                     } catch (e: Exception) {
                         Log.e(TAG, "Error in exhale step $step: ${e.message}")
-                        delay(frameRate)
+                        delay(exhaleStepDelay)
                     }
                 }
 
-                val exhaleEndTime = System.currentTimeMillis()
-                val actualExhaleDuration = exhaleEndTime - exhaleStartTime
-                val exhaleDrift = actualExhaleDuration - exhaleDuration
-                Log.i(TAG, "🔴 EXHALE END - Expected: ${exhaleDuration}ms | Actual: ${actualExhaleDuration}ms | Drift: ${exhaleDrift}ms")
+                // PHASE 4: SECOND HOLD (Box breathing only)
+                if (!is478Pattern && secondHoldDuration > 0) {
+                    Log.d(TAG, "Phone 1 breathing: second hold phase (Box breathing)")
 
-            // PHASE 4: SECOND HOLD (Box breathing only)
-            if (!is478Pattern && secondHoldDuration > 0) {
-                                        val secondHoldStartTime = System.currentTimeMillis()
                     val secondHoldSteps = (secondHoldDuration / frameRate).toInt() // Exact steps for precise timing
-                    Log.i(TAG, "🟣 SECOND HOLD START - Steps: $secondHoldSteps | Expected duration: ${secondHoldDuration}ms | Step delay: ${frameRate}ms")
-                    
-                    repeat(secondHoldSteps) { step ->
+                    val secondHoldStepDelay = frameRate // Fixed 50ms delay
+
+                    repeat(secondHoldSteps) {
                         if (!isAnimationRunning) return@repeat
-                        
+
                         try {
                             // Maintain steady minimum breathing brightness during second hold
                             val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
-                            
-                            d1Segments.forEach { segment ->
+
+                            for (segment in phone1AllSegments) {
                                 builder.buildChannel(segment, minBreathingBrightness)
                             }
-                            supportingSegments.forEach { segment ->
-                                builder.buildChannel(segment, minBreathingBrightness)
-                            }
-                            
+
                             val frame = builder.build()
                             glyphManager.mGM?.toggle(frame)
-                            
-                            // DRIFT COMPENSATION: Calculate how long this step should take
-                            val targetTime = secondHoldStartTime + (step + 1) * frameRate
-                            val currentTime = System.currentTimeMillis()
-                            val compensatedDelay = maxOf(0L, targetTime - currentTime)
-                            
-                            delay(compensatedDelay)
+                            delay(secondHoldStepDelay)
                         } catch (e: Exception) {
                             Log.e(TAG, "Error in second hold phase: ${e.message}")
-                            delay(frameRate)
+                            delay(secondHoldStepDelay)
                         }
                     }
-                    
-                    val secondHoldEndTime = System.currentTimeMillis()
-                    val actualSecondHoldDuration = secondHoldEndTime - secondHoldStartTime
-                    val secondHoldDrift = actualSecondHoldDuration - secondHoldDuration
-                    Log.i(TAG, "🟣 SECOND HOLD END - Expected: ${secondHoldDuration}ms | Actual: ${actualSecondHoldDuration}ms | Drift: ${secondHoldDrift}ms")
                 }
-
-                // Cycle completion timing
-                val cycleEndTime = System.currentTimeMillis()
-                val actualCycleDuration = cycleEndTime - cycleStartTime
-                val cycleDrift = actualCycleDuration - totalCycleDuration
-                Log.i(TAG, "✅ CYCLE ${cycle + 1} COMPLETE - Expected: ${totalCycleDuration}ms | Actual: ${actualCycleDuration}ms | Drift: ${cycleDrift}ms")
 
                 // Smooth transition between cycles - maintain minimum brightness instead of pause
                 if (cycle < cycles - 1) {
                     Log.d(TAG, "Transition to next breathing cycle - maintaining minimum glow")
-                                        // Brief smooth transition maintaining minimum brightness (1 second) with drift compensation
-                    val transitionDuration = 1000L
-                    val transitionSteps = (transitionDuration / frameRate).toInt()
-                    val transitionStartTime = System.currentTimeMillis()
-                    
-                    repeat(transitionSteps) { step ->
+                    // Brief smooth transition maintaining minimum brightness instead of complete pause
+                    repeat(10) { // Very short transition
                         if (!isAnimationRunning) return@repeat
-                        
+
                         try {
                             val builder = glyphManager.mGM?.getGlyphFrameBuilder() ?: return@repeat
-                            
-                            d1Segments.forEach { segment ->
+
+                            for (segment in phone1AllSegments) {
                                 builder.buildChannel(segment, minBreathingBrightness)
                             }
-                            supportingSegments.forEach { segment ->
-                                builder.buildChannel(segment, minBreathingBrightness)
-                            }
-                            
+
                             val frame = builder.build()
                             glyphManager.mGM?.toggle(frame)
-                            
-                            // DRIFT COMPENSATION: Calculate how long this step should take
-                            val targetTime = transitionStartTime + (step + 1) * frameRate
-                            val currentTime = System.currentTimeMillis()
-                            val compensatedDelay = maxOf(0L, targetTime - currentTime)
-                            
-                            delay(compensatedDelay)
+                            delay(100) // 1 second total (10 * 100ms) but maintaining glow
                         } catch (e: Exception) {
                             Log.e(TAG, "Error in cycle transition: ${e.message}")
-                            delay(frameRate)
+                            delay(100)
                         }
                     }
                 }
@@ -1128,21 +1020,11 @@ class GlyphAnimationManager @Inject constructor(
         } catch (e: Exception) {
             Log.e(TAG, "Error in Phone 1 breathing animation: ${e.message}")
         } finally {
-            val animationEndTime = System.currentTimeMillis()
-            val totalActualDuration = animationEndTime - animationStartTime
-            val totalDrift = totalActualDuration - totalAnimationDuration
-            
-            Log.i(TAG, "🏁 NP1 ANIMATION COMPLETE")
-            Log.i(TAG, "📈 Expected total: ${totalAnimationDuration}ms (${totalAnimationDuration/1000f}s)")
-            Log.i(TAG, "📈 Actual total: ${totalActualDuration}ms (${totalActualDuration/1000f}s)")
-            Log.i(TAG, "📈 Total drift: ${totalDrift}ms (${totalDrift/1000f}s)")
-            Log.i(TAG, "📈 Drift per cycle: ${totalDrift/cycles}ms")
-            
             // Play completion sound after animation finishes
             delay(100) // Small delay to ensure audio system is ready
             playCompletionSound()
-            
-        glyphManager.turnOffAll()
+
+            glyphManager.turnOffAll()
             Log.d(TAG, "Phone 1 breathing animation completed")
         }
     }
