@@ -29,7 +29,17 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    - name: Decode Keystore
+      run: |
+        echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > release.keystore
+        echo "KEYSTORE_FILE=${{ github.workspace }}/release.keystore" >> $GITHUB_ENV
+
     - name: Build Release APK
+      env:
+        KEYSTORE_FILE: ${{ env.KEYSTORE_FILE }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: ./gradlew assembleRelease
 
     - name: Get APK path
@@ -55,3 +65,7 @@ jobs:
         name: glyph-zen-release-${{ github.ref_name }}
         path: ${{ steps.apk_path.outputs.path }}
         retention-days: 90
+
+    - name: Clean up keystore
+      if: always()
+      run: rm -f release.keystore

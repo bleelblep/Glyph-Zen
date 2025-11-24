@@ -35,7 +35,18 @@ jobs:
         path: app/build/outputs/apk/debug/*.apk
         retention-days: 30
 
-    - name: Build Release APK (unsigned)
+    - name: Decode Keystore (if secrets are set)
+      if: ${{ secrets.KEYSTORE_BASE64 != '' }}
+      run: |
+        echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 --decode > release.keystore
+        echo "KEYSTORE_FILE=${{ github.workspace }}/release.keystore" >> $GITHUB_ENV
+
+    - name: Build Release APK
+      env:
+        KEYSTORE_FILE: ${{ env.KEYSTORE_FILE }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
       run: ./gradlew assembleRelease
       continue-on-error: true  # Won't fail if signing is not configured
 
@@ -46,3 +57,7 @@ jobs:
         name: glyph-zen-release-apk
         path: app/build/outputs/apk/release/*.apk
         retention-days: 30
+
+    - name: Clean up keystore
+      if: always()
+      run: rm -f release.keystore
